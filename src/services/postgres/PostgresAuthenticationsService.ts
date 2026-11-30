@@ -9,8 +9,10 @@ export class PostgresAuthenticationsService implements IAuthenticationsService {
     this._prisma = prisma;
   }
 
-  async addRefreshToken(token: string): Promise<void> {
-    await this._prisma.$executeRaw`INSERT INTO authentications VALUES (${token})`;
+  async addRefreshToken(token: string, userId: string): Promise<void> {
+    await this._prisma.$executeRaw`
+      INSERT INTO authentications (token, user_id) VALUES (${token}, ${userId})
+    `;
   }
 
   async verifyRefreshToken(token: string | undefined): Promise<void> {

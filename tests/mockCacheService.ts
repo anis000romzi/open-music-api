@@ -7,4 +7,5 @@ export const createMockCacheService = (): jest.Mocked<ICacheService> => ({
   set: jest.fn().mockResolvedValue(undefined),
   get: jest.fn().mockRejectedValue(new Error('Cache not found')),
   delete: jest.fn().mockResolvedValue(1),
+  increment: jest.fn().mockResolvedValue(1),
 });

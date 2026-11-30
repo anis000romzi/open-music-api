@@ -16,6 +16,18 @@ import { AuthenticationError } from '../../exceptions/AuthenticationError';
 import { AuthorizationError } from '../../exceptions/AuthorizationError';
 import { InvariantError } from '../../exceptions/InvariantError';
 import { NotFoundError } from '../../exceptions/NotFoundError';
+import { TooManyRequestsError } from '../../exceptions/TooManyRequestsError';
+
+// OTP guesses allowed per user and OTP type within the window. With 6-digit
+// codes this makes brute force impractical (5 guesses per 15 minutes).
+export const MAX_OTP_ATTEMPTS = 5;
+export const OTP_ATTEMPT_WINDOW_SEC = 15 * 60;
+
+type OtpType = 'verify' | 'forgot';
+
+// `${type}:${id}` is where the OTP consumer stores the code it emailed.
+const otpKey = (type: OtpType, id: string) => `${type}:${id}`;
+const otpAttemptsKey = (type: OtpType, id: string) => `otp-attempts:${type}:${id}`;
 
 const userSummarySelect = {
   id: true,
@@ -203,54 +215,85 @@ export class PostgresUsersService implements IUsersService {
     }
   }
 
-  async activateUserById(id: string, otp: string): Promise<string> {
+  // Throws unless `otp` matches the code stored for this user. Every call
+  // counts as an attempt, and the counter is bumped atomically *before* the
+  // comparison, so a burst of parallel guesses can't get past the limit.
+  private async verifyOtp(
+    type: OtpType,
+    id: string,
+    otp: string,
+    failMessage: string,
+  ): Promise<void> {
+    const attempts = await this._cacheService.increment(
+      otpAttemptsKey(type, id),
+      OTP_ATTEMPT_WINDOW_SEC,
+    );
+
+    if (attempts > MAX_OTP_ATTEMPTS) {
+      throw new TooManyRequestsError(
+        `Too many failed attempts. Please try again in ${OTP_ATTEMPT_WINDOW_SEC / 60} minutes`,
+      );
+    }
+
+    let storedOtp: string | null = null;
     try {
-      const storedOtp = await this._cacheService.get(`verify:${id}`);
-
-      if (storedOtp !== otp) {
-        throw new InvariantError('OTP code doesn\'t match');
-      }
-
-      const { count } = await this._prisma.users.updateMany({
-        where: { id },
-        data: { is_active: true, updated_at: new Date() },
-      });
-
-      if (!count) {
-        throw new InvariantError('User verification failed');
-      }
-
-      await this._cacheService.delete(`verify:${id}`);
-      return id;
+      storedOtp = await this._cacheService.get(otpKey(type, id));
     } catch {
-      throw new InvariantError('User verification failed');
+      // No code stored (never requested, expired, or burned below).
+    }
+
+    if (storedOtp === null || storedOtp !== otp) {
+      if (attempts === MAX_OTP_ATTEMPTS) {
+        // Burn the code so guessing can't resume when the window reopens;
+        // the user has to request a fresh one.
+        await this._cacheService.delete(otpKey(type, id));
+      }
+      throw new InvariantError(failMessage);
     }
   }
 
+  private async clearOtp(type: OtpType, id: string): Promise<void> {
+    await this._cacheService.delete(otpKey(type, id));
+    await this._cacheService.delete(otpAttemptsKey(type, id));
+  }
+
+  async activateUserById(id: string, otp: string): Promise<string> {
+    await this.verifyOtp('verify', id, otp, 'User verification failed');
+
+    const { count } = await this._prisma.users.updateMany({
+      where: { id },
+      data: { is_active: true, updated_at: new Date() },
+    });
+
+    if (!count) {
+      throw new InvariantError('User verification failed');
+    }
+
+    await this.clearOtp('verify', id);
+    return id;
+  }
+
   async resetUserPasswordById(id: string, otp: string, password: string): Promise<string> {
-    try {
-      const storedOtp = await this._cacheService.get(`forgot:${id}`);
+    await this.verifyOtp('forgot', id, otp, 'Password reset failed');
 
-      if (storedOtp !== otp) {
-        throw new InvariantError('OTP code doesn\'t match');
-      }
+    const hashedPassword = await bcrypt.hash(password, 10);
 
-      const hashedPassword = await bcrypt.hash(password, 10);
-
-      const { count } = await this._prisma.users.updateMany({
+    // Change the password and revoke every refresh token in one transaction,
+    // so a reset always logs out existing sessions (e.g. an attacker's).
+    const [{ count }] = await this._prisma.$transaction([
+      this._prisma.users.updateMany({
         where: { id },
         data: { password: hashedPassword, updated_at: new Date() },
-      });
+      }),
+      this._prisma.$executeRaw`DELETE FROM authentications WHERE user_id = ${id}`,
+    ]);
 
-      if (!count) {
-        throw new InvariantError('Password reset failed');
-      }
-
-      await this._cacheService.delete(`forgot:${id}`);
-      return id;
-    } catch {
+    if (!count) {
       throw new InvariantError('Password reset failed');
     }
+
+    await this.clearOtp('forgot', id);
+    return id;
   }
 
   async verifyNewUsername(username: string): Promise<void> {

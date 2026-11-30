@@ -35,4 +35,13 @@ export class RedisCacheService implements ICacheService {
   delete(key: string): Promise<number> {
     return this._client.del(key);
   }
+
+  async increment(key: string, expirationInSecond: number): Promise<number> {
+    const [, count] = await this._client
+      .multi()
+      .set(key, '0', { EX: expirationInSecond, NX: true })
+      .incr(key)
+      .exec();
+    return Number(count);
+  }
 }

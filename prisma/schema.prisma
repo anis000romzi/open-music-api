@@ -23,7 +23,8 @@ model albums {
 
 /// The underlying table does not contain a valid unique identifier and can therefore currently not be handled by Prisma Client.
 model authentications {
-  token String
+  token   String
+  user_id String @db.VarChar(50)
 
   @@ignore
 }
