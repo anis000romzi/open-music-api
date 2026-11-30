@@ -87,6 +87,7 @@ import { ILoggerService } from './services/interfaces/ILoggerService';
 
 // helpers
 import redact from './helpers/redact';
+import toLoggable from './helpers/toLoggable';
 import prisma from './helpers/prisma';
 
 const init = async () => {
@@ -327,24 +328,20 @@ const init = async () => {
       const duration = Date.now() - request.plugins.startTime;
       const { requestId } = request.app;
 
-      let responseBody = '';
-      if (response && !(response as Boom.Boom).isBoom) {
-        const res = response as Hapi.ResponseObject;
-        if (typeof res.source === 'object') {
-          responseBody = JSON.stringify(res.source);
-        }
-      } else if ((response as Boom.Boom)?.output?.payload) {
-        responseBody = JSON.stringify((response as Boom.Boom).output.payload);
+      const logLines = [
+        `[RequestID: ${requestId}] ${method.toUpperCase()} ${path} ${statusCode} - ${duration}ms`,
+        `Request Headers: ${JSON.stringify(redact(headers))}`,
+        `Request Payload: ${JSON.stringify(redact(toLoggable(payload)))}`,
+      ];
+
+      const errorPayload = (response as Boom.Boom)?.isBoom
+        ? (response as Boom.Boom).output?.payload
+        : undefined;
+      if (errorPayload) {
+        logLines.push(`Response Body: ${JSON.stringify(redact(errorPayload))}`);
       }
 
-      loggerService.info(
-        `
-        [RequestID: ${requestId}] ${method.toUpperCase()} ${path} ${statusCode} - ${duration}ms
-        Request Headers: ${JSON.stringify(redact(headers))}
-        Request Payload: ${JSON.stringify(redact(payload))}
-        Response Body: ${responseBody}
-      `.trim(),
-      );
+      loggerService.info(logLines.join('\n'));
 
       if (response instanceof Error) {
         if (response instanceof ClientError) {
