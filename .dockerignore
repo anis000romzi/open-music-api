@@ -32,3 +32,11 @@
 **/dist
 LICENSE
 README.md
+**/logs
+**/coverage
+**/.github
+**/tests
+# Generated inside the image for the right platform.
+src/generated
+env.example
+README.Docker.md

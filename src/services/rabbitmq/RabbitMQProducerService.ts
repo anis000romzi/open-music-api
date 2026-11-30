@@ -15,7 +15,7 @@ export class RabbitMQProducerService implements IProducerService {
       durable: true,
     });
 
-    channel.sendToQueue(queue, Buffer.from(message));
+    channel.sendToQueue(queue, Buffer.from(message), { persistent: true });
 
     setTimeout(() => {
       connection.close();

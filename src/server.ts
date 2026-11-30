@@ -1,5 +1,6 @@
 import 'dotenv/config';
 
+import nodePath from 'path';
 import Hapi from '@hapi/hapi';
 import Boom from '@hapi/boom';
 import Jwt, { HapiJwt } from '@hapi/jwt';
@@ -75,6 +76,7 @@ import { IProducerService } from './services/interfaces/IProducerService';
 // uploads
 import { IStorageService } from './services/interfaces/IStorageService';
 import { S3StorageService } from './services/storage/S3StorageService';
+import { LocalStorageService } from './services/storage/LocalStorageService';
 import { UploadsValidator } from './validator/uploads';
 
 // cache
@@ -89,6 +91,18 @@ import { ILoggerService } from './services/interfaces/ILoggerService';
 import redact from './helpers/redact';
 import toLoggable from './helpers/toLoggable';
 import prisma from './helpers/prisma';
+
+const createStorageService = (resource: string, kind: string): IStorageService => {
+  if (process.env.STORAGE_DRIVER !== 'local') {
+    return new S3StorageService();
+  }
+
+  const publicUrl = process.env.PUBLIC_URL || `http://localhost:${process.env.PORT}`;
+  return new LocalStorageService(
+    nodePath.resolve(__dirname, 'api', resource, 'file', kind),
+    `${publicUrl.replace(/\/+$/, '')}/${resource}/${kind}`,
+  );
+};
 
 const init = async () => {
   const cacheService: ICacheService = new RedisCacheService();
@@ -112,11 +126,11 @@ const init = async () => {
   );
   const producerService: IProducerService = new RabbitMQProducerService();
   const activitiesService: IActivitiesService = new PostgresActivitiesService(prisma);
-  const coverStorageService: IStorageService = new S3StorageService();
-  const audioStorageService: IStorageService = new S3StorageService();
-  const songCoverStorageService: IStorageService = new S3StorageService();
-  const playlistCoverStorageService: IStorageService = new S3StorageService();
-  const pictureStorageService: IStorageService = new S3StorageService();
+  const coverStorageService = createStorageService('albums', 'cover');
+  const audioStorageService = createStorageService('songs', 'audio');
+  const songCoverStorageService = createStorageService('songs', 'cover');
+  const playlistCoverStorageService = createStorageService('playlists', 'cover');
+  const pictureStorageService = createStorageService('users', 'picture');
   const loggerService: ILoggerService = new WinstonLoggerService();
 
   const server = Hapi.server({
