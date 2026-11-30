@@ -1,15 +1,12 @@
 import { createClient, RedisClientType } from 'redis';
 import { ICacheService } from '../interfaces/ICacheService';
+import { redisOptions } from './redisOptions';
 
 export class RedisCacheService implements ICacheService {
   private _client: RedisClientType;
 
   constructor() {
-    this._client = createClient({
-      socket: {
-        host: process.env.REDIS_SERVER,
-      },
-    }) as RedisClientType;
+    this._client = createClient(redisOptions()) as RedisClientType;
 
     this._client.on('error', (error: Error) => {
       console.error(error);
@@ -34,5 +31,14 @@ export class RedisCacheService implements ICacheService {
 
   delete(key: string): Promise<number> {
     return this._client.del(key);
+  }
+
+  async increment(key: string, expirationInSecond: number): Promise<number> {
+    const [, count] = await this._client
+      .multi()
+      .set(key, '0', { EX: expirationInSecond, NX: true })
+      .incr(key)
+      .exec();
+    return Number(count);
   }
 }

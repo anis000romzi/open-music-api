@@ -63,6 +63,50 @@ describe('PostgresSongsService', () => {
       const songs = await SongsTableTestHelper.findSongsByTitle('Song testing');
       expect(songs).toHaveLength(1);
     });
+
+    it('should throw AuthorizationError when the album belongs to another artist', async () => {
+      // Arrange
+      await UsersTableTestHelper.addUser({ id: 'user-123' });
+      await UsersTableTestHelper.addUser({ id: 'user-456', username: 'other', email: 'other@example.com' });
+      await AlbumsTableTestHelper.addAlbum({ id: 'album-123', artist: 'user-123' });
+      await GenresTableTestHelper.addGenre({ id: '1' });
+      const songsService = createService();
+
+      // Action & Assert
+      await expect(songsService.addSong({
+        title: 'Intruder', year: 2022, genre: '1', duration: 100, albumId: 'album-123',
+      }, 'user-456')).rejects.toThrow(AuthorizationError);
+      expect(await SongsTableTestHelper.findSongsByTitle('Intruder')).toHaveLength(0);
+    });
+
+    it('should throw NotFoundError when the album does not exist', async () => {
+      // Arrange
+      await UsersTableTestHelper.addUser({ id: 'user-123' });
+      await GenresTableTestHelper.addGenre({ id: '1' });
+      const songsService = createService();
+
+      // Action & Assert
+      await expect(songsService.addSong({
+        title: 'Song testing', year: 2022, genre: '1', duration: 100, albumId: 'album-404',
+      }, 'user-123')).rejects.toThrow(NotFoundError);
+    });
+
+    it('should add a single when no album is given', async () => {
+      // Arrange
+      await UsersTableTestHelper.addUser({ id: 'user-123' });
+      await GenresTableTestHelper.addGenre({ id: '1' });
+      const songsService = createService();
+
+      // Action
+      await songsService.addSong({
+        title: 'Single', year: 2022, genre: '1', duration: 100, albumId: null,
+      }, 'user-123');
+
+      // Assert
+      const songs = await SongsTableTestHelper.findSongsByTitle('Single');
+      expect(songs).toHaveLength(1);
+      expect(songs[0].album_id).toBeNull();
+    });
   });
 
   describe('getSongById function', () => {
@@ -144,7 +188,7 @@ describe('PostgresSongsService', () => {
       // Action & Assert
       await expect(songsService.editSongById('song-456', {
         title: 'Song edit', year: 2024, genre: '1', duration: 100, albumId: 'album-123',
-      })).rejects.toThrow(NotFoundError);
+      }, 'user-123')).rejects.toThrow(NotFoundError);
     });
 
     it('should update the correct song', async () => {
@@ -155,12 +199,39 @@ describe('PostgresSongsService', () => {
       // Action
       await songsService.editSongById('song-123', {
         title: 'Song edit', year: 2024, genre: '1', duration: 100, albumId: 'album-123',
-      });
+      }, 'user-123');
       const updatedSong = await SongsTableTestHelper.findSongsById('song-123');
 
       // Assert
       expect(updatedSong[0].title).toStrictEqual('Song edit');
       expect(updatedSong[0].year).toStrictEqual(2024);
+    });
+
+    it('should throw AuthorizationError when moving the song to another artist\'s album', async () => {
+      // Arrange
+      await arrangeSong();
+      await UsersTableTestHelper.addUser({ id: 'user-456', username: 'other', email: 'other@example.com' });
+      await AlbumsTableTestHelper.addAlbum({ id: 'album-456', artist: 'user-456' });
+      const songsService = createService();
+
+      // Action & Assert
+      await expect(songsService.editSongById('song-123', {
+        title: 'Song edit', year: 2024, genre: '1', duration: 100, albumId: 'album-456',
+      }, 'user-123')).rejects.toThrow(AuthorizationError);
+      const [song] = await SongsTableTestHelper.findSongsById('song-123');
+      expect(song.album_id).toStrictEqual('album-123');
+      expect(song.title).toStrictEqual('Song Testing');
+    });
+
+    it('should throw NotFoundError when the new album does not exist', async () => {
+      // Arrange
+      await arrangeSong();
+      const songsService = createService();
+
+      // Action & Assert
+      await expect(songsService.editSongById('song-123', {
+        title: 'Song edit', year: 2024, genre: '1', duration: 100, albumId: 'album-404',
+      }, 'user-123')).rejects.toThrow(NotFoundError);
     });
   });
 
@@ -215,6 +286,30 @@ describe('PostgresSongsService', () => {
 
       // Assert
       expect(deletedSong.length).toStrictEqual(0);
+    });
+  });
+
+  describe('song foreign keys', () => {
+    it('should keep songs as singles when their album is deleted', async () => {
+      // Arrange
+      await arrangeSong();
+
+      // Action
+      await prisma.albums.delete({ where: { id: 'album-123' } });
+
+      // Assert
+      const [song] = await SongsTableTestHelper.findSongsById('song-123');
+      expect(song).toBeDefined();
+      expect(song.album_id).toBeNull();
+    });
+
+    it('should refuse to delete a genre that songs still use', async () => {
+      // Arrange
+      await arrangeSong();
+
+      // Action & Assert
+      await expect(prisma.genres.delete({ where: { id: '1' } })).rejects.toThrow();
+      expect(await SongsTableTestHelper.findSongsById('song-123')).toHaveLength(1);
     });
   });
 });

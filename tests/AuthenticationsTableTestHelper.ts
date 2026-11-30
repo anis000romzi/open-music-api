@@ -2,10 +2,10 @@
 import pool from '../src/services/postgres/pool';
 
 const AuthenticationsTableTestHelper = {
-  async addToken(token: string) {
+  async addToken(token: string, userId = 'user-123') {
     const query = {
-      text: 'INSERT INTO authentications VALUES($1)',
-      values: [token],
+      text: 'INSERT INTO authentications (token, user_id) VALUES($1, $2)',
+      values: [token, userId],
     };
 
     await pool.query(query);
@@ -13,7 +13,7 @@ const AuthenticationsTableTestHelper = {
 
   async findToken(token: string) {
     const query = {
-      text: 'SELECT token FROM authentications WHERE token = $1',
+      text: 'SELECT token, user_id FROM authentications WHERE token = $1',
       values: [token],
     };
 
@@ -21,6 +21,18 @@ const AuthenticationsTableTestHelper = {
 
     return result.rows;
   },
+
+  async findTokensByUserId(userId: string) {
+    const query = {
+      text: 'SELECT token FROM authentications WHERE user_id = $1',
+      values: [userId],
+    };
+
+    const result = await pool.query(query);
+
+    return result.rows;
+  },
+
   async cleanTable() {
     await pool.query('DELETE FROM authentications WHERE 1=1');
   },

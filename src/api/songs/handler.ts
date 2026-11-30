@@ -11,6 +11,8 @@ import { IStorageService } from '../../services/interfaces/IStorageService';
 import { IUploadsValidator } from '../../validator/uploads';
 import { ISongsValidator } from '../../validator/songs';
 
+type IdParams = { id: string };
+
 export class SongsHandler {
   private _songsService: ISongsService;
   private _audioStorageService: IStorageService;
@@ -53,7 +55,9 @@ export class SongsHandler {
   }
 
   async getSongsHandler(request: Hapi.Request) {
-    const { title, artist, genre } = request.query;
+    const { title, artist, genre } = request.query as {
+      title?: string; artist?: string; genre?: string;
+    };
     const songs = await this._songsService.getSongs(title, artist, genre);
 
     const mappedSongs = await Promise.all(
@@ -159,7 +163,7 @@ export class SongsHandler {
   }
 
   async getSongByIdHandler(request: Hapi.Request) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const song = await this._songsService.getSongById(id);
     return {
       status: 'success',
@@ -172,11 +176,11 @@ export class SongsHandler {
   async putSongByIdHandler(request: Hapi.Request) {
     const payload = request.payload as EditSongPayload;
     this._songsValidator.validateSongPayload(payload);
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._songsService.verifySongArtist(id, credentialId);
-    await this._songsService.editSongById(id, payload);
+    await this._songsService.editSongById(id, payload, credentialId);
 
     return {
       status: 'success',
@@ -185,7 +189,7 @@ export class SongsHandler {
   }
 
   async deleteSongByIdHandler(request: Hapi.Request) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._songsService.verifySongArtist(id, credentialId);
@@ -198,7 +202,7 @@ export class SongsHandler {
   }
 
   async postSongLikeHandler(request: Hapi.Request, h: Hapi.ResponseToolkit) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._songsService.getSongById(id);
@@ -214,7 +218,7 @@ export class SongsHandler {
   }
 
   async deleteSongLikeHandler(request: Hapi.Request) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._songsService.deleteLikeFromSong(credentialId, id);
@@ -226,7 +230,7 @@ export class SongsHandler {
   }
 
   async getSongLikeHandler(request: Hapi.Request, h: Hapi.ResponseToolkit) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
 
     const likes = await this._songsService.getSongLikes(id);
 
@@ -241,7 +245,7 @@ export class SongsHandler {
   }
 
   async postUploadAudioHandler(request: Hapi.Request, h: Hapi.ResponseToolkit) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { audio } = request.payload as UploadAudioPayload;
     const { id: credentialId } = request.auth.credentials;
     this._uploadsValidator.validateAudioHeaders(audio.hapi.headers);
@@ -269,7 +273,7 @@ export class SongsHandler {
   }
 
   async postUploadCoverHandler(request: Hapi.Request, h: Hapi.ResponseToolkit) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { cover } = request.payload as UploadCoverPayload;
     const { id: credentialId } = request.auth.credentials;
     this._uploadsValidator.validateImageHeaders(cover.hapi.headers);

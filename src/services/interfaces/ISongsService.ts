@@ -5,7 +5,7 @@ export interface AddSongPayload {
   year: number;
   genre: string;
   duration: number;
-  albumId?: string;
+  albumId?: string | null;
 }
 
 export interface EditSongPayload {
@@ -13,7 +13,7 @@ export interface EditSongPayload {
   year: number;
   genre: string;
   duration: number;
-  albumId?: string;
+  albumId?: string | null;
 }
 
 export interface UploadCoverPayload {
@@ -72,7 +72,7 @@ export interface ISongsService {
   getSongsByAlbum(id: string): Promise<SongDetail[]>;
   getSongsByArtist(artistId: string, owned?: boolean): Promise<SongDetail[]>;
   getSinglesByArtist(artistId: string, owned?: boolean): Promise<SongDetail[]>;
-  editSongById(id: string, payload: EditSongPayload): Promise<void>;
+  editSongById(id: string, payload: EditSongPayload, artist: string): Promise<void>;
   deleteSongById(id: string): Promise<void>;
   addCoverToSong(id: string, fileLocation: string): Promise<void>;
   verifySongArtist(id: string, artist: string): Promise<void>;

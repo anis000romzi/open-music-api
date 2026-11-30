@@ -6,6 +6,8 @@ import { IUploadsValidator } from '../../validator/uploads';
 import { IStorageService } from '../../services/interfaces/IStorageService';
 import { ISongsService } from '../../services/interfaces/ISongsService';
 
+type IdParams = { id: string };
+
 export class AlbumsHandler {
   private _albumsService: IAlbumsService;
   private _songsService: ISongsService;
@@ -51,7 +53,7 @@ export class AlbumsHandler {
   }
 
   async getAlbumsHandler(request: Hapi.Request) {
-    const { name, artist } = request.query;
+    const { name, artist } = request.query as { name?: string; artist?: string };
     const albums = await this._albumsService.getAlbums(name, artist);
 
     return {
@@ -63,7 +65,7 @@ export class AlbumsHandler {
   }
 
   async getAlbumByIdHandler(request: Hapi.Request) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const {
       id: albumId,
       name,
@@ -107,7 +109,7 @@ export class AlbumsHandler {
   }
 
   async getAlbumsByArtistHandler(request: Hapi.Request) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const albums = await this._albumsService.getAlbumsByArtist(id);
 
     return {
@@ -156,7 +158,7 @@ export class AlbumsHandler {
   async putAlbumByIdHandler(request: Hapi.Request) {
     const payload = request.payload as AddAlbumPayload;
     this._albumsValidator.validateAlbumPayload(payload);
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._albumsService.verifyAlbumArtist(id, credentialId);
@@ -169,7 +171,7 @@ export class AlbumsHandler {
   }
 
   async deleteAlbumByIdHandler(request: Hapi.Request) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._albumsService.verifyAlbumArtist(id, credentialId);
@@ -182,7 +184,7 @@ export class AlbumsHandler {
   }
 
   async postAlbumLikeHandler(request: Hapi.Request, h: Hapi.ResponseToolkit) {
-    const { id: albumId } = request.params;
+    const { id: albumId } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._albumsService.getAlbumById(albumId);
@@ -197,7 +199,7 @@ export class AlbumsHandler {
   }
 
   async deleteAlbumLikeHandler(request: Hapi.Request) {
-    const { id: albumId } = request.params;
+    const { id: albumId } = request.params as IdParams;
     const { id: credentialId } = request.auth.credentials;
 
     await this._albumsService.deleteLikeFromAlbum(credentialId, albumId);
@@ -209,7 +211,7 @@ export class AlbumsHandler {
   }
 
   async getAlbumLikeHandler(request: Hapi.Request, h: Hapi.ResponseToolkit) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
 
     const likes = await this._albumsService.getAlbumLikes(id);
 
@@ -228,7 +230,7 @@ export class AlbumsHandler {
   }
 
   async postUploadCoverHandler(request: Hapi.Request, h: Hapi.ResponseToolkit) {
-    const { id } = request.params;
+    const { id } = request.params as IdParams;
     const { cover } = request.payload as UploadCoverPayload;
     const { id: credentialId } = request.auth.credentials;
     this._uploadsValidator.validateImageHeaders(cover.hapi.headers);
