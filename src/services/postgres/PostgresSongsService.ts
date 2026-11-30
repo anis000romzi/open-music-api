@@ -30,6 +30,8 @@ export class PostgresSongsService implements ISongsService {
     }: AddSongPayload,
     artist: string,
   ): Promise<string> {
+    await this.verifyAlbumBelongsToArtist(albumId, artist);
+
     const id = `song-${nanoid(16)}`;
     const now = new Date();
 
@@ -61,7 +63,10 @@ export class PostgresSongsService implements ISongsService {
     {
       title, year, genre, duration, albumId,
     }: EditSongPayload,
+    artist: string,
   ): Promise<void> {
+    await this.verifyAlbumBelongsToArtist(albumId, artist);
+
     try {
       await this._prisma.songs.update({
         where: { id },
@@ -498,6 +503,25 @@ export class PostgresSongsService implements ISongsService {
     if (song.artist !== artist) {
       throw new AuthorizationError(
         'You are not authorized to access this resource',
+      );
+    }
+  }
+
+  private async verifyAlbumBelongsToArtist(
+    albumId: string | null | undefined,
+    artist: string,
+  ): Promise<void> {
+    if (!albumId) return;
+
+    const album = await this._prisma.albums.findUnique({
+      where: { id: albumId },
+      select: { artist: true },
+    });
+
+    if (!album) throw new NotFoundError('Album not found');
+    if (album.artist !== artist) {
+      throw new AuthorizationError(
+        'You are not authorized to add songs to this album',
       );
     }
   }

@@ -176,7 +176,7 @@ export class SongsHandler {
     const { id: credentialId } = request.auth.credentials;
 
     await this._songsService.verifySongArtist(id, credentialId);
-    await this._songsService.editSongById(id, payload);
+    await this._songsService.editSongById(id, payload, credentialId);
 
     return {
       status: 'success',
