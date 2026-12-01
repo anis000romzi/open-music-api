@@ -163,6 +163,14 @@ const init = async () => {
           version: '1.0.0',
         },
         jsonPath: '/swagger.json',
+        securityDefinitions: {
+          Bearer: {
+            type: 'apiKey',
+            name: 'Authorization',
+            in: 'header',
+            'x-keyPrefix': 'Bearer ',
+          },
+        },
       },
     },
   ]);
